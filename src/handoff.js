@@ -1,3 +1,4 @@
+import { allowedBrowserOrigin } from "./origin.js";
 import { sha256 } from "./pair-code.js";
 import { ISSUER } from "./mcp-metadata.js";
 
@@ -57,7 +58,9 @@ export async function openHandoff(request, env) {
     const key = await sha256("tsumu-receiver:" + value);
     const plain = await crypto.subtle.decrypt(params(id, new Uint8Array(iv)), await aesKey(key), new Uint8Array(data));
     const target = new URL(new TextDecoder().decode(plain));
-    if (target.origin !== "https://tsumu.ebii.net" || !["/", "/mcp/choose"].includes(target.pathname)) return unavailable();
+    const draft = allowedBrowserOrigin(target.origin) && target.pathname === "/" && target.hash.startsWith("#tsumu-import=");
+    const invite = target.origin === "https://tsumu.ebii.net" && target.pathname === "/mcp/choose" && target.hash.startsWith("#invite=");
+    if (target.username || target.password || target.search || !(draft || invite)) return unavailable();
     return new Response(null, { status: 303, headers: { ...headers, Location: target.href } });
   } catch { return unavailable(); }
 }

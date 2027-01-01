@@ -35,7 +35,7 @@ A staged draft expires after one hour and is deleted after the editor confirms t
 ### Read or edit an existing site
 
 1. In the AI app, start OAuth for the MCP endpoint.
-2. For the official editor, select up to 12 sites using the checkboxes on the MCP authorization page. Only non-secret site names and IDs are shared from Tsumu. The list scrolls independently and disappears when there are no available sites. Confirm each selected site from the authorization page; browsers require a user gesture to open each editor tab.
+2. New sites open in official Tsumu by default. For self-hosted or local imports, expand the destination option during authorization and enter a trusted HTTPS origin or http://localhost:3000. Reconnect to change it. Drafts still pass through the official MCP server. For the official editor, select up to 12 sites using the checkboxes on the MCP authorization page. Only non-secret site names and IDs are shared from Tsumu. The list scrolls independently and disappears when there are no available sites. Confirm each selected site from the authorization page; browsers require a user gesture to open each editor tab.
 3. For a self-hosted editor, open **AIと接続（MCP）**, issue a code and enter it under the collapsed **Enter a connection code** section (below **Allow new-site creation only**).
 4. Keep the editor tab open to edit. Connection permissions survive a browser restart for up to seven days of inactivity; active one-hour sessions renew automatically. Revoke permission from the editor when finished.
 

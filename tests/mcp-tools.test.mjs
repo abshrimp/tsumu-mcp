@@ -355,4 +355,10 @@ test("handoffs require the consenting browser and reject expired links", async (
   assert.equal((await open(cookie)).headers.get("Location"), target);
   link.expiresAt = 0;
   assert.equal((await open(cookie)).status, 404);
+  for (const origin of ["https://editor.example", "http://localhost:3000", "http://unsafe.example"]) {
+    const dest = origin + "/#tsumu-import=demo.secret";
+    const href = await handoff(bindings, key, dest, Date.now() + 60000);
+    const response = await openHandoff(new Request(href, { headers: { Cookie: cookie } }), bindings);
+    assert.equal(response.headers.get("Location"), origin.includes("unsafe") ? null : dest);
+  }
 });

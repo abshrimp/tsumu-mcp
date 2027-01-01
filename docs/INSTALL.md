@@ -31,7 +31,7 @@ open the returned one-time URL in Tsumu. The browser imports and saves it as a s
 new site, then acknowledges deletion of the temporary relay copy. Use the browser profile that authorized OAuth,
 the link expires after one hour, and the draft is limited to 12 MiB. If import fails,
 retry after the five-minute claim lease; never describe a staged document as published.
-New-site handoffs target the official editor only. Existing self-hosted sites still support pairing. Reconnect after upgrading from an older grant or clearing cookies.
+New sites open in official Tsumu by default. For self-hosted or local imports, expand the destination option during authorization and enter a trusted HTTPS origin or http://localhost:3000. Reconnect to change it. Drafts still pass through the official MCP server. Existing self-hosted sites still support pairing. Reconnect after upgrading from an older grant or clearing cookies.
 
 ## ChatGPT and Codex
 

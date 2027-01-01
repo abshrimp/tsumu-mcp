@@ -1,3 +1,4 @@
+import { editorOrigin } from "./drafts.js";
 import { bindReceiver } from "./handoff.js";
 import { AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
 import { normalizeCode, sha256 } from "./pair-code.js";
@@ -53,6 +54,13 @@ export async function authorize(request, env) {
       return new Response(null, { status: 302, headers: denied.headers });
     }
     if (decision !== "approve" && decision !== "draft") return errorResponse(locale, "invalidRequest");
+    let destination;
+    if (form.getAll("editorOrigin").length > 1) return errorResponse(locale, "invalidRequest");
+    try {
+      destination = editorOrigin(form.get("editorOrigin")?.trim());
+    } catch {
+      return errorResponse(locale, "invalidRequest");
+    }
     let codes = [];
     if (decision === "approve") {
       if (form.has("codes")) {
@@ -113,6 +121,7 @@ export async function authorize(request, env) {
       if (!grant.ok) throw new Error("Unable to register the authorized site");
       props = { grantId: userId };
     }
+    props.editorOrigin = destination;
     props.receiverKey = await bindReceiver(request, consentHeaders);
     const { redirectTo } = await oauth.completeAuthorization({
       request: approved.request,

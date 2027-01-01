@@ -65,7 +65,7 @@ async function execute(env, grantId, action, args = {}) {
   return body.result;
 }
 
-export function createServer(env, grantId, { draftOnly = false, receiverKey } = {}) {
+export function createServer(env, grantId, { draftOnly = false, editorOrigin, receiverKey } = {}) {
   const publicRef = async id => "site-" + (await sha256(grantId + ":" + id)).slice(0, 24);
   const server = new McpServer({ name: "tsumu", version: "0.1.0" });
   skillCatalog.attach(server);
@@ -219,7 +219,7 @@ export function createServer(env, grantId, { draftOnly = false, receiverKey } = 
   }, async ({ doc }) => {
     try {
       requireReceiver(receiverKey);
-      const { importUrl, expiresAt, sizeBytes, siteName } = await stageSiteDoc(env, grantId, doc);
+      const { importUrl, expiresAt, sizeBytes, siteName } = await stageSiteDoc(env, grantId, doc, editorOrigin);
       return textResult({ importUrl: await handoff(env, receiverKey, importUrl, expiresAt), expiresAt, sizeBytes, siteName });
     }
     catch (error) { return textResult(error instanceof Error ? error.message : "Unable to stage site", true); }

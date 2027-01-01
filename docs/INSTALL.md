@@ -28,11 +28,10 @@ MCP clients implementing the official Skills Extension can discover the same con
 
 For a new site built entirely by AI, call `stage_site_doc` with a valid `SiteDoc` and
 open the returned one-time URL in Tsumu. The browser imports and saves it as a separate
-new site, then acknowledges deletion of the temporary relay copy. The fragment is secret,
+new site, then acknowledges deletion of the temporary relay copy. Use the browser profile that authorized OAuth,
 the link expires after one hour, and the draft is limited to 12 MiB. If import fails,
 retry after the five-minute claim lease; never describe a staged document as published.
-For self-hosted editors, pass a trusted `editorOrigin` and ensure the frontend uses the
-same `NEXT_PUBLIC_TSUMU_MCP_URL` as the MCP server.
+New-site handoffs target the official editor only. Existing self-hosted sites still support pairing. Reconnect after upgrading from an older grant or clearing cookies.
 
 ## ChatGPT and Codex
 

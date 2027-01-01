@@ -1,3 +1,4 @@
+import { bindReceiver } from "./handoff.js";
 import { AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
 import { normalizeCode, sha256 } from "./pair-code.js";
 import { redeemPairing, redeemPairings } from "./bridge.js";
@@ -112,6 +113,7 @@ export async function authorize(request, env) {
       if (!grant.ok) throw new Error("Unable to register the authorized site");
       props = { grantId: userId };
     }
+    props.receiverKey = await bindReceiver(request, consentHeaders);
     const { redirectTo } = await oauth.completeAuthorization({
       request: approved.request,
       userId,

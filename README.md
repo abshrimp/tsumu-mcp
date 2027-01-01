@@ -30,12 +30,12 @@ Use the remote MCP endpoint `https://mcp.tsumu.ebii.net/mcp` with an AI client t
 3. Let the AI client obtain the SiteDoc authoring reference with `get_site_doc_spec` and stage a complete editable SiteDoc using `stage_site_doc`.
 4. Open the returned private `importUrl` in Tsumu to import the draft as a separate site. This does **not** publish it or give the AI client access to edit the imported site.
 
-A staged draft expires after one hour and is deleted after the editor confirms that the new site has been saved. Treat the complete URL as a bearer secret and do not share it.
+A staged draft expires after one hour and is deleted after the editor confirms that the new site has been saved. Open the link in the same browser profile used for OAuth. Reconnect if the browser cookie has expired or was cleared.
 
 ### Read or edit an existing site
 
 1. In the AI app, start OAuth for the MCP endpoint.
-2. For the official editor, select up to 12 sites using the checkboxes on the MCP authorization page. Only non-secret site names and IDs are shared from Tsumu. The list scrolls independently and disappears when there are no available sites. Confirm each selected site from the authorization page; browsers require a user gesture to open each editor tab.
+2. New sites open in official Tsumu by default. For self-hosted or local imports, expand the destination option during authorization and enter a trusted HTTPS origin or http://localhost:3000. Reconnect to change it. Drafts still pass through the official MCP server. For the official editor, select up to 12 sites using the checkboxes on the MCP authorization page. Only non-secret site names and IDs are shared from Tsumu. The list scrolls independently and disappears when there are no available sites. Confirm each selected site from the authorization page; browsers require a user gesture to open each editor tab.
 3. For a self-hosted editor, open **AIと接続（MCP）**, issue a code and enter it under the collapsed **Enter a connection code** section (below **Allow new-site creation only**).
 4. Keep the editor tab open to edit. Connection permissions survive a browser restart for up to seven days of inactivity; active one-hour sessions renew automatically. Revoke permission from the editor when finished.
 
@@ -65,7 +65,7 @@ matches the source. Edit `skills/*/SKILL.md` and its text files under `skills/*/
 
 `stage_site_doc` accepts a complete `SiteDoc` with `schemaVersion: 1`, up to **12 MiB**.
 Include assets as embedded `dataUrl` values within that limit; separate ZIP assets are unsupported.
-The returned `importUrl` carries its bearer secret in the URL **fragment**. Tsumu validates
+The returned `importUrl` is a non-authorizing locator. Only the OAuth browser can redeem it. Tsumu validates
 and saves the draft as a new site, then acknowledges consumption so the relay can delete it.
 Failed imports can be retried after the **five-minute claim lease**; unconsumed drafts expire
 after **one hour**. The editor's `NEXT_PUBLIC_TSUMU_MCP_URL` must point to the same relay.

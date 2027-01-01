@@ -15,6 +15,18 @@ export class ImportDraft extends DurableObject {
   async fetch(request) {
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
     const path = new URL(request.url).pathname;
+    if (path === "/link") {
+      const link = await request.json();
+      if (!Number.isSafeInteger(link.expiresAt) || link.expiresAt <= Date.now() ||
+          link.expiresAt > Date.now() + 3600000) return json({}, 400);
+      await this.ctx.storage.setAlarm(link.expiresAt);
+      await this.ctx.storage.put("link", link);
+      return json({ ok: true });
+    }
+    if (path === "/open") {
+      const link = await this.ctx.storage.get("link");
+      return link?.expiresAt > Date.now() ? json(link) : json({}, 404);
+    }
     if (path === "/create") {
       const hash = request.headers.get("X-Draft-Hash");
       const expiresAt = Number(request.headers.get("X-Expires-At"));

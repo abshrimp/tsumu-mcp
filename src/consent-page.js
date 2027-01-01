@@ -79,12 +79,20 @@ export function consentPage(details, handle, request, locale) {
   const form = controls => "<form method='post' action='/authorize'>" +
     "<input type='hidden' name='handle' value='" + escapeHtml(handle) + "'>" +
     "<input type='hidden' name='lang' value='" + locale + "'>" + controls + "</form>";
+  const destination = "<details class='details'><summary>" +
+    (locale === "ja" ? "セルフホスト・ローカルで新規作成" : "Create on a self-hosted or local editor") +
+    "</summary><label>" + (locale === "ja" ? "エディタのURL" : "Editor URL") +
+    "<input class='code' type='url' name='editorOrigin' placeholder='http://localhost:3000' autocomplete='off'></label>" +
+    "<p class='help'>" + (locale === "ja"
+      ? "空欄なら公式版を使います。信頼できるエディタのURLだけを入力してください。下書きは公式MCPに一時保存されます。"
+      : "Leave blank for official Tsumu. Enter only a trusted editor origin. Drafts are staged on the official MCP server.") +
+    "</p></details>";
   const codeControls = form(
     "<label for='code'>" + escapeHtml(t.code) + "</label>" +
     "<input class='code' id='code' name='code' type='text' inputmode='text' autocomplete='off' autocapitalize='characters' maxlength='40' spellcheck='false' aria-describedby='code-help' required>" +
     "<p class='help' id='code-help'>" + escapeHtml(t.codeHelp) + "</p>" +
-    "<button class='approve' type='submit' name='decision' value='approve'>" + escapeHtml(t.approve) + "</button>");
-  const draftControls = form("<button class='draft' type='submit' name='decision' value='draft'>" +
+    destination + "<button class='approve' type='submit' name='decision' value='approve'>" + escapeHtml(t.approve) + "</button>");
+  const draftControls = form(destination + "<button class='draft' type='submit' name='decision' value='draft'>" +
     escapeHtml(t.draftOnly) + "</button>");
   // Only display this panel once the official editor reports a nonempty
   // same-origin site directory through a strictly scoped postMessage.

@@ -13,7 +13,7 @@ function error(message, status) {
   throw new Error(message + " (" + status + ")");
 }
 
-function editorOrigin(value) {
+export function editorOrigin(value) {
   const url = new URL(value || DEFAULT_EDITOR);
   if (!allowedBrowserOrigin(url.origin) || url.href !== url.origin + "/" ||
       url.username || url.password) throw new Error("editorOrigin must be a plain HTTPS editor origin or a local loopback origin");

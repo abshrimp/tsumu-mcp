@@ -4,6 +4,8 @@ import { serveAuthenticatedMcp } from "../src/mcp-handler.js";
 import { MAX_DRAFT_BYTES, MAX_MCP_REQUEST_BYTES } from "../src/draft-limits.js";
 
 const sessionId = "12345678-1234-4123-8123-123456789abc";
+import { sha256 } from "../src/pair-code.js";
+const ref = "site-" + (await sha256(sessionId + ":" + sessionId)).slice(0, 24);
 const auth = { auth: { scope: ["tsumu:access"] }, props: { grantId: sessionId } };
 const env = {
   PAIRINGS: { getByName: () => ({ fetch: async (url, init) => {
@@ -103,7 +105,7 @@ test("authenticated HTTP endpoint advertises typed editing and creation tools", 
 
 test("draft-only OAuth sessions expose skills and staging but not existing-site tools", async () => {
   const ctx = { auth: { scope: ["tsumu:access"] },
-    props: { draftOnly: true, draftGrantId: sessionId } };
+    props: { draftOnly: true, draftGrantId: sessionId, receiverKey: "a".repeat(64) } };
   const { response, body, message } = await rpc("tools/list", undefined, ctx);
   assert.equal(response.status, 200, body);
   assert.deepEqual(message.result.tools.map(tool => tool.name), ["get_site_doc_spec", "stage_site_doc"]);
@@ -113,7 +115,7 @@ test("draft-only OAuth sessions expose skills and staging but not existing-site 
 
 test("a draft-only client can read the SiteDoc spec before staging", async () => {
   const ctx = { auth: { scope: ["tsumu:access"] },
-    props: { draftOnly: true, draftGrantId: sessionId } };
+    props: { draftOnly: true, draftGrantId: sessionId, receiverKey: "a".repeat(64) } };
   const { response, body, message } = await rpc("tools/call", {
     name: "get_site_doc_spec", arguments: {},
   }, ctx);
@@ -125,7 +127,7 @@ test("a draft-only client can read the SiteDoc spec before staging", async () =>
 });
 
 test("MCP stages a 12 MiB SiteDoc and rejects larger documents before charging quota", async () => {
-  const ctx = { auth: { scope: ["tsumu:access"] }, props: { draftOnly: true, draftGrantId: sessionId } };
+  const ctx = { auth: { scope: ["tsumu:access"] }, props: { draftOnly: true, draftGrantId: sessionId, receiverKey: "a".repeat(64) } };
   const doc = {
     schemaVersion: 1, siteName: "Large site", assets: {}, pageOrder: ["home"],
     pages: { home: { id: "home", name: "Home", slug: "", title: "Home", description: "", children: ["text"] } },
@@ -138,7 +140,7 @@ test("MCP stages a 12 MiB SiteDoc and rejects larger documents before charging q
   const bindings = {
     PAIRINGS: { getByName: () => ({ fetch: async () => { quotaCalls++; return Response.json({ allowed: true }); } }) },
     IMPORT_DRAFTS: { getByName: () => ({ fetch: async (_url, init) => {
-      stored.push(init.body.byteLength);
+      if (_url.endsWith("/create")) stored.push(init.body.byteLength);
       return Response.json({ ok: true });
     } }) },
   };
@@ -148,6 +150,7 @@ test("MCP stages a 12 MiB SiteDoc and rejects larger documents before charging q
   assert.equal(accepted.message.result.isError, false);
   assert.equal(JSON.parse(accepted.message.result.content[0].text).sizeBytes, MAX_DRAFT_BYTES);
 
+  assert.doesNotMatch(accepted.body, /tsumu-import|#|receiverKey/);
   doc.nodes.text.text.content += "x";
   const tooLarge = await stage();
   assert.equal(tooLarge.response.status, 200, tooLarge.body);
@@ -201,8 +204,8 @@ test("authenticated MCP tool call reaches the selected browser session", async (
   assert.equal(response.status, 200, body);
   assert.equal(message?.result?.content?.[0]?.type, "text", body);
   assert.deepEqual(JSON.parse(message.result.content[0].text), { sites: [
-    { id: "demo", siteRef: sessionId, name: "Demo", canEdit: true, connected: true, openUrl: "https://tsumu.ebii.net/sites/demo", selected: true },
-  ], activeSiteId: "demo", activeSiteRef: sessionId });
+    { id: "demo", siteRef: ref, name: "Demo", canEdit: true, connected: true, openUrl: "https://tsumu.ebii.net/sites/demo", selected: true },
+  ], activeSiteId: "demo", activeSiteRef: ref });
 });
 
 test("MCP tool route rejects unauthorized and invalid session contexts", async () => {
@@ -263,10 +266,10 @@ test("a missing operation name is rejected before the browser call", async () =>
 
 test("select_site verifies the live grant and supports unique siteRef selectors", async () => {
   const selected = await rpc("tools/call", {
-    name: "select_site", arguments: { siteRef: sessionId },
+    name: "select_site", arguments: { siteRef: ref },
   });
   assert.equal(selected.message?.result?.isError, false, selected.body);
-  assert.equal(JSON.parse(selected.message.result.content[0].text).activeSiteRef, sessionId);
+  assert.equal(JSON.parse(selected.message.result.content[0].text).activeSiteRef, ref);
   const missing = await rpc("tools/call", {
     name: "select_site", arguments: { siteId: "unapproved" },
   });
@@ -328,4 +331,34 @@ test("offline selected editors prompt the AI to ask the user to open the correct
   assert.match(operation.message.result.content[0].text, /Ask the user to open https:\/\/tsumu\.ebii\.net\/sites\/demo/);
   assert.match(operation.message.result.content[0].text, /Do not claim that the operation was completed/);
   assert.equal(calls, 3);
+});
+
+test("handoffs require the consenting browser and reject expired links", async () => {
+  const { bindReceiver, handoff, openHandoff } = await import("../src/handoff.js");
+  const headers = new Headers();
+  const key = await bindReceiver(new Request("https://mcp.tsumu.ebii.net/authorize"), headers);
+  const cookie = headers.get("Set-Cookie").split(";")[0];
+  let link;
+  const bindings = { IMPORT_DRAFTS: { getByName: () => ({ fetch: async (url, init) => {
+    if (url.endsWith("/link")) link = JSON.parse(init.body);
+    return Response.json(link);
+  } }) } };
+  const target = "https://tsumu.ebii.net/#tsumu-import=demo.secret";
+  const url = await handoff(bindings, key, target, Date.now() + 60000);
+  assert.doesNotMatch(url + JSON.stringify(link), /demo.secret/);
+  const open = value => openHandoff(new Request(url, { headers: { Cookie: value } }), bindings);
+  for (const value of ["", "__Host-tsumu-receiver=" + "0".repeat(64)]) {
+    const res = await open(value);
+    assert.equal(res.status, 404);
+    assert.equal(res.headers.get("Location"), null);
+  }
+  assert.equal((await open(cookie)).headers.get("Location"), target);
+  link.expiresAt = 0;
+  assert.equal((await open(cookie)).status, 404);
+  for (const origin of ["https://editor.example", "http://localhost:3000", "http://unsafe.example"]) {
+    const dest = origin + "/#tsumu-import=demo.secret";
+    const href = await handoff(bindings, key, dest, Date.now() + 60000);
+    const response = await openHandoff(new Request(href, { headers: { Cookie: cookie } }), bindings);
+    assert.equal(response.headers.get("Location"), origin.includes("unsafe") ? null : dest);
+  }
 });

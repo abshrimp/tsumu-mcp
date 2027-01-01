@@ -14,7 +14,7 @@ export async function serveAuthenticatedMcp(request, env, ctx) {
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(grantId)) {
     return new Response("Forbidden", { status: 403 });
   }
-  const handler = createMcpHandler(() => createServer(env, grantId, { draftOnly }), {
+  const handler = createMcpHandler(() => createServer(env, grantId, { draftOnly, editorOrigin: ctx.props.editorOrigin, receiverKey: ctx.props.receiverKey }), {
     maxRequestBodySize: MAX_MCP_REQUEST_BYTES,
   });
   return handler.fetch(request);

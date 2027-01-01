@@ -48,9 +48,9 @@ A staged link is **not** proof of import, publication or deployment. Do not clai
 
 - Before staging, compare the final pages to the Phase 1 design and confirm they are a faithful, independently composed website, not a reskinned minimal example. Keep the design intermediate private unless the user asks for it; deliver the SiteDoc or import link as the finished result.
 - Before staging, ensure every visible design declaration is placed at `nodes[id].styles.base.default` or the relevant responsive override, not a made-up `style`, `css` or `className` field. The actual CSS declaration values must be strings. Check IDs, references, acyclic trees, and the import rules. Check the page hierarchy, responsiveness and requested interactions to the extent tools allow. Do not say you previewed it unless you actually did.
-- Call `stage_site_doc({ doc: <complete SiteDoc> })`; use `editorOrigin` only when the user requests a specific self-hosted Tsumu installation.
+- Call `stage_site_doc({ doc: <complete SiteDoc> })` for the editor selected at authorization (official by default).
 - A successful new-site handoff includes the tool's exact `importUrl` as a clickable link for the requester, plus a brief explanation that opening it imports a new editable site. The link is not a published-site URL.
 - If it fails, state the actual error and avoid claiming that the site was saved. Do not replace a failed tool action with an invented link or silently switch to an existing site.
-- The link holds a private access token in its URL fragment, expires after **one hour** and is consumed **after Tsumu confirms successful import**. Do not disclose it to others. Failed imports may be retried after the temporary five-minute claim lease expires.
+- The link requires the browser profile used for OAuth, expires after **one hour** and is consumed **after Tsumu confirms successful import**. Do not disclose it to others. Failed imports may be retried after the temporary five-minute claim lease expires.
 
 **Handoff example (illustrative only):** "The editable café site is staged for import. The private Tsumu import link is available for the next hour." The actual handoff includes the real tool-generated link when staging succeeds.

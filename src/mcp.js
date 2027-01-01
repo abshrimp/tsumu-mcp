@@ -1,3 +1,5 @@
+import { handoff, requireReceiver } from "./handoff.js";
+import { sha256 } from "./pair-code.js";
 import { McpServer } from "@modelcontextprotocol/server";
 import { SkillsExtension, memorySkillFiles } from "@modelcontextprotocol/server/ext/skills";
 import { skillFiles } from "./generated-skills.js";
@@ -63,7 +65,8 @@ async function execute(env, grantId, action, args = {}) {
   return body.result;
 }
 
-export function createServer(env, grantId, { draftOnly = false } = {}) {
+export function createServer(env, grantId, { draftOnly = false, editorOrigin, receiverKey } = {}) {
+  const publicRef = async id => "site-" + (await sha256(grantId + ":" + id)).slice(0, 24);
   const server = new McpServer({ name: "tsumu", version: "0.1.0" });
   skillCatalog.attach(server);
   const tool = (name, title, description, inputSchema, action, transform = args => args) => {
@@ -92,7 +95,7 @@ export function createServer(env, grantId, { draftOnly = false } = {}) {
         // An OAuth client must not retain visibility of sites whose browser
         // permission has been revoked or has exceeded its idle expiry.
         if (!status || status.siteId !== site.siteId) return null;
-        return { id: site.siteId, siteRef: site.sessionId, name: site.siteName,
+        return { id: site.siteId, siteRef: await publicRef(site.sessionId), name: site.siteName,
           canEdit: site.canEdit && status.canEdit === true,
           connected: status.connected === true, openUrl: editorUrl(status, site.siteId), selected: site.sessionId === grant.activeSiteRef };
       }))).filter(Boolean);
@@ -108,7 +111,7 @@ export function createServer(env, grantId, { draftOnly = false } = {}) {
     description: "Select an explicitly authorized site from list_sites. Supply siteId when unique, or siteRef to disambiguate identical IDs. If connected is false, ask the user to open openUrl in their browser before editing.",
     inputSchema: z.strictObject({
       siteId: z.string().min(1).max(100).optional(),
-      siteRef: z.string().uuid().optional(),
+      siteRef: z.string().regex(/^site-[a-f0-9]{24}$/).optional(),
     }).refine(({ siteId, siteRef }) => (siteId === undefined) !== (siteRef === undefined), {
       message: "Specify exactly one of siteId or siteRef",
     }),
@@ -116,8 +119,9 @@ export function createServer(env, grantId, { draftOnly = false } = {}) {
   }, async ({ siteId, siteRef }) => {
     try {
       const grant = await grantCall(env, grantId, "list");
-      const matches = grant.sites.filter(site =>
-        siteRef !== undefined ? site.sessionId === siteRef : site.siteId === siteId
+      const refs = await Promise.all(grant.sites.map(site => publicRef(site.sessionId)));
+      const matches = grant.sites.filter((site, index) =>
+        siteRef !== undefined ? refs[index] === siteRef : site.siteId === siteId
       );
       if (matches.length === 0) throw new Error("Site not authorized");
       if (matches.length > 1) throw new Error("Site ID is ambiguous; choose its siteRef from list_sites");
@@ -129,9 +133,9 @@ export function createServer(env, grantId, { draftOnly = false } = {}) {
       const status = await statusResponse.json();
       if (status.siteId !== matches[0].siteId) throw new Error("Site authorization does not match");
       const result = await grantCall(env, grantId, "select",
-        siteRef !== undefined ? { siteRef } : { siteId });
+        { siteRef: matches[0].sessionId });
       return textResult({
-        ...result, connected: status.connected === true,
+        activeSiteId: result.activeSiteId, activeSiteRef: await publicRef(matches[0].sessionId), connected: status.connected === true,
         openUrl: editorUrl(status, matches[0].siteId),
         ...(!status.connected ? { instruction: openEditorInstruction(matches[0], status) } : {}),
       });
@@ -140,14 +144,15 @@ export function createServer(env, grantId, { draftOnly = false } = {}) {
     }
   });
   server.registerTool("request_site_access", {
-    description: "Generate a short-lived approval link so the user can explicitly add another official Tsumu site to the authorized list. Never use this to infer access to unapproved sites. The user must open the link and approve the site in Tsumu.",
+    description: "Generate a short-lived approval link so the user can explicitly add another official Tsumu site to the authorized list. Never use this to infer access to unapproved sites. The user must open the link in the browser used for OAuth and approve the site in Tsumu.",
     inputSchema: z.strictObject({}),
     annotations: { title: "Request access to another site", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, async () => {
     try {
+      requireReceiver(receiverKey);
       const invitation = await grantCall(env, grantId, "invite");
-      return textResult({ approvalUrl: "https://tsumu.ebii.net/mcp/choose#invite=" +
-        encodeURIComponent(grantId + "." + invitation.ticket), expiresAt: invitation.expiresAt });
+      return textResult({ approvalUrl: await handoff(env, receiverKey, "https://tsumu.ebii.net/mcp/choose#invite=" +
+        encodeURIComponent(grantId + "." + invitation.ticket), invitation.expiresAt), expiresAt: invitation.expiresAt });
     } catch (error) { return textResult(error instanceof Error ? error.message : "Cannot request access", true); }
   });
   tool("list_pages", "List pages", "Returns pages and IDs of the currently paired site.",
@@ -206,14 +211,17 @@ export function createServer(env, grantId, { draftOnly = false } = {}) {
     example: JSON.parse(skillFiles["tsumu-build-site/references/minimal-site.json"]),
   }));
   server.registerTool("stage_site_doc", {
-    description: "Temporarily stores a complete editable SiteDoc for importing as a separate new Tsumu site. Returns importUrl, expiresAt, sizeBytes, and siteName. The importUrl is a private, expiring one-time link containing a bearer secret in its URL fragment. Opening it in Tsumu imports the document; deletion is confirmed only after the new site is saved. This does not edit the currently paired site or publish a site. Input uses schemaVersion 1 with pages, pageOrder, nodes, assets, and styles.base.default for native CSS. Script element targets must be HTML attrId values (not SiteDoc node IDs), or @self in element scripts; unresolved targets are rejected. Maximum 12 MiB; one-hour lifetime.",
+    description: "Temporarily stores a complete editable SiteDoc for importing as a separate new Tsumu site. Returns importUrl, expiresAt, sizeBytes, and siteName. The importUrl is a private link that only works in the browser used for OAuth and contains no credentials. Opening it in Tsumu imports the document; deletion is confirmed only after the new site is saved. This does not edit the currently paired site or publish a site. Input uses schemaVersion 1 with pages, pageOrder, nodes, assets, and styles.base.default for native CSS. Script element targets must be HTML attrId values (not SiteDoc node IDs), or @self in element scripts; unresolved targets are rejected. Maximum 12 MiB; one-hour lifetime.",
     inputSchema: z.strictObject({
       doc: z.record(z.string(), z.unknown()),
-      editorOrigin: z.string().optional().describe("Optional Tsumu self-host origin, e.g. https://tsumu.example.org. Defaults to https://tsumu.ebii.net"),
     }),
     annotations: { title: "Stage new site document", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  }, async ({ doc, editorOrigin }) => {
-    try { return textResult(await stageSiteDoc(env, grantId, doc, editorOrigin)); }
+  }, async ({ doc }) => {
+    try {
+      requireReceiver(receiverKey);
+      const { importUrl, expiresAt, sizeBytes, siteName } = await stageSiteDoc(env, grantId, doc, editorOrigin);
+      return textResult({ importUrl: await handoff(env, receiverKey, importUrl, expiresAt), expiresAt, sizeBytes, siteName });
+    }
     catch (error) { return textResult(error instanceof Error ? error.message : "Unable to stage site", true); }
   });
   return server;
